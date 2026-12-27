@@ -1,0 +1,1259 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Arcade Lounge • Game Session Launcher</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Inter & JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet" />
+
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+        },
+      },
+    };
+  </script>
+
+  <style>
+    @keyframes spin-glow {
+      0% { transform: rotate(0deg); }
+      100% { transform: rotate(360deg); }
+    }
+
+    @keyframes pulse-ring {
+      0% { transform: scale(0.92); opacity: 0.7; }
+      50% { transform: scale(1.08); opacity: 0.2; }
+      100% { transform: scale(0.92); opacity: 0.7; }
+    }
+
+    @keyframes dots {
+      0%, 20% { content: ''; }
+      40% { content: '.'; }
+      60% { content: '..'; }
+      80%, 100% { content: '...'; }
+    }
+
+    @keyframes warning-pulse {
+      0%, 100% {
+        box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.55), 0 10px 25px -5px rgba(0, 0, 0, 0.6);
+        border-color: rgba(239, 68, 68, 0.85);
+      }
+      50% {
+        box-shadow: 0 0 20px 4px rgba(239, 68, 68, 0.4), 0 10px 25px -5px rgba(0, 0, 0, 0.6);
+        border-color: rgba(245, 158, 11, 0.95);
+      }
+    }
+
+    .spinner-ring {
+      animation: spin-glow 1.1s linear infinite;
+    }
+
+    .pulse-aura {
+      animation: pulse-ring 2s ease-in-out infinite;
+    }
+
+    .loading-dots::after {
+      content: '';
+      animation: dots 1.5s steps(4, end) infinite;
+      display: inline-block;
+      width: 1.5em;
+      text-align: left;
+    }
+
+    .timer-warning {
+      animation: warning-pulse 1.4s ease-in-out infinite;
+      background: linear-gradient(135deg, rgba(69, 10, 10, 0.9), rgba(120, 53, 15, 0.85)) !important;
+    }
+
+    .timer-paused {
+      background: rgba(127, 29, 29, 0.92) !important;
+      border-color: rgba(248, 113, 113, 0.8) !important;
+    }
+
+    .timer-ad {
+      background: rgba(120, 53, 15, 0.92) !important;
+      border-color: rgba(251, 191, 36, 0.85) !important;
+    }
+
+    .screen {
+      transition: opacity 0.4s cubic-bezier(0.16, 1, 0.3, 1), transform 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    .screen-hidden {
+      opacity: 0;
+      pointer-events: none;
+      transform: scale(0.98);
+    }
+
+    .screen-visible {
+      opacity: 1;
+      pointer-events: auto;
+      transform: scale(1);
+    }
+
+    .bg-grid {
+      background-size: 44px 44px;
+      background-image:
+        linear-gradient(to right, rgba(255, 255, 255, 0.025) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(255, 255, 255, 0.025) 1px, transparent 1px);
+    }
+
+    /* Floating timer pill pinned TOP-LEFT above everything including fullscreen */
+    #timer-pill {
+      position: fixed;
+      top: 12px;
+      left: 12px;
+      z-index: 2147483647;
+      isolation: isolate;
+    }
+
+    #guard-overlay {
+      z-index: 2147483646;
+    }
+
+    #game-screen:fullscreen,
+    #game-screen:-webkit-full-screen {
+      width: 100vw !important;
+      height: 100vh !important;
+      background: #000 !important;
+    }
+  </style>
+</head>
+<body class="bg-slate-950 text-slate-100 font-sans antialiased overflow-hidden select-none min-h-screen w-screen">
+
+  <!-- Ambient Background Glows -->
+  <div class="fixed inset-0 bg-grid pointer-events-none z-0"></div>
+  <div class="fixed -top-32 -left-32 w-96 h-96 bg-cyan-500/12 rounded-full blur-[130px] pointer-events-none z-0"></div>
+  <div class="fixed -bottom-32 -right-32 w-96 h-96 bg-indigo-500/15 rounded-full blur-[130px] pointer-events-none z-0"></div>
+
+  <!-- =========================================================
+       1. INITIAL LOADER SCREEN (0 to 2 seconds)
+       ========================================================= -->
+  <section id="loader-screen" class="screen screen-visible fixed inset-0 z-30 flex flex-col items-center justify-center p-6 bg-slate-950/95 backdrop-blur-sm">
+    <div class="relative flex items-center justify-center w-24 h-24 mb-7">
+      <div class="pulse-aura absolute inset-0 rounded-full bg-cyan-500/20 blur-md"></div>
+      <div class="absolute inset-2 rounded-full border-4 border-slate-800/80"></div>
+      <div class="spinner-ring absolute inset-2 rounded-full border-4 border-transparent border-t-cyan-400 border-r-indigo-500"></div>
+      <svg class="w-8 h-8 text-cyan-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <line x1="6" y1="12" x2="10" y2="12"></line>
+        <line x1="8" y1="10" x2="8" y2="14"></line>
+        <line x1="15" y1="13" x2="15.01" y2="13"></line>
+        <line x1="18" y1="11" x2="18.01" y2="11"></line>
+        <rect x="2" y="6" width="20" height="12" rx="4"></rect>
+      </svg>
+    </div>
+
+    <h1 class="text-xl sm:text-2xl font-semibold tracking-tight text-white flex items-center justify-center pl-4">
+      <span>Auto Logging</span><span class="loading-dots text-cyan-400"></span>
+    </h1>
+  </section>
+
+  <!-- =========================================================
+       2. PLAN SELECTION SCREEN (Ultra-Clean, No AFK Text)
+       ========================================================= -->
+  <section id="plan-screen" class="screen screen-hidden fixed inset-0 z-20 flex flex-col items-center justify-center p-5 sm:p-8 overflow-y-auto">
+    <div class="w-full max-w-xl my-auto">
+      <div class="text-center mb-9">
+        <h2 class="text-3xl sm:text-4xl font-extrabold tracking-tight text-white">
+          Select Play Pass
+        </h2>
+        <p class="mt-2.5 text-sm text-slate-400">
+          Choose your session duration to begin.
+        </p>
+      </div>
+
+      <!-- Clean Radio-Style Plan Cards -->
+      <div role="radiogroup" aria-label="Play session plans" class="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-8">
+        <!-- Option 1: 20 Minutes — ₹40 -->
+        <button
+          type="button"
+          id="plan-card-20"
+          data-minutes="20"
+          data-price="40"
+          data-label="20 min • ₹40"
+          role="radio"
+          aria-checked="false"
+          class="plan-card group relative flex flex-col items-start text-left p-6 rounded-2xl bg-slate-900/70 backdrop-blur-sm border border-slate-800/90 hover:border-cyan-500/50 hover:bg-slate-900/95 transition-all duration-200 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+        >
+          <div class="w-full flex items-center justify-between mb-6">
+            <span class="text-xs font-medium text-slate-400 uppercase tracking-wider">Quick Play</span>
+            <span class="radio-dot w-5 h-5 rounded-full border-2 border-slate-600 flex items-center justify-center transition-all">
+              <span class="radio-inner w-2.5 h-2.5 rounded-full bg-cyan-400 scale-0 transition-transform"></span>
+            </span>
+          </div>
+
+          <div class="flex items-baseline gap-1.5">
+            <span class="text-4xl font-extrabold text-white tracking-tight">20</span>
+            <span class="text-base font-medium text-slate-400">min</span>
+          </div>
+
+          <div class="mt-4 pt-4 w-full border-t border-slate-800/80 flex items-center justify-between">
+            <span class="text-xs text-slate-500">Price</span>
+            <span class="text-xl font-bold font-mono text-cyan-400">₹40</span>
+          </div>
+        </button>
+
+        <!-- Option 2: 30 Minutes — ₹60 -->
+        <button
+          type="button"
+          id="plan-card-30"
+          data-minutes="30"
+          data-price="60"
+          data-label="30 min • ₹60"
+          role="radio"
+          aria-checked="false"
+          class="plan-card group relative flex flex-col items-start text-left p-6 rounded-2xl bg-slate-900/70 backdrop-blur-sm border border-slate-800/90 hover:border-indigo-500/50 hover:bg-slate-900/95 transition-all duration-200 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400"
+        >
+          <div class="w-full flex items-center justify-between mb-6">
+            <span class="text-xs font-medium text-indigo-300 uppercase tracking-wider">Extended</span>
+            <span class="radio-dot w-5 h-5 rounded-full border-2 border-slate-600 flex items-center justify-center transition-all">
+              <span class="radio-inner w-2.5 h-2.5 rounded-full bg-indigo-400 scale-0 transition-transform"></span>
+            </span>
+          </div>
+
+          <div class="flex items-baseline gap-1.5">
+            <span class="text-4xl font-extrabold text-white tracking-tight">30</span>
+            <span class="text-base font-medium text-slate-400">min</span>
+          </div>
+
+          <div class="mt-4 pt-4 w-full border-t border-slate-800/80 flex items-center justify-between">
+            <span class="text-xs text-slate-500">Price</span>
+            <span class="text-xl font-bold font-mono text-indigo-400">₹60</span>
+          </div>
+        </button>
+      </div>
+
+      <!-- Start Button -->
+      <div class="flex justify-center">
+        <button
+          id="start-btn"
+          type="button"
+          disabled
+          class="w-full sm:w-auto min-w-[240px] px-8 py-4 rounded-2xl font-bold text-sm tracking-wide flex items-center justify-center gap-2.5 transition-all duration-200 bg-slate-900 text-slate-500 cursor-not-allowed border border-slate-800"
+        >
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="currentColor">
+            <path d="M8 5.14v14l11-7-11-7z" />
+          </svg>
+          <span id="start-btn-text">Start Game</span>
+        </button>
+      </div>
+    </div>
+  </section>
+
+  <!-- =========================================================
+       3. FULLSCREEN GAME & FLOATING TIMER SCREEN (TOP-LEFT)
+       ========================================================= -->
+  <section id="game-screen" class="screen screen-hidden fixed inset-0 z-40 bg-black w-screen h-screen">
+    <iframe
+      id="game-iframe"
+      title="Playgama Game Session"
+      class="w-full h-full border-0 block bg-black relative z-0"
+      allow="autoplay; gamepad; clipboard-read; clipboard-write"
+      src="about:blank"
+    ></iframe>
+
+    <!-- Floating, Collapsible Timer Pill (TOP-LEFT, always above fullscreen game) -->
+    <div
+      id="timer-pill"
+      class="flex items-center gap-2 p-2 rounded-2xl bg-slate-950/90 backdrop-blur-md border border-slate-700/80 shadow-2xl transition-all duration-300"
+    >
+      <div class="flex items-center gap-2.5 pl-2 pr-1">
+        <span id="timer-status-dot" class="w-2.5 h-2.5 rounded-full bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.8)] shrink-0"></span>
+        <div class="flex flex-col leading-tight">
+          <span id="timer-display" class="font-mono font-bold text-lg text-white tracking-wider">20:00</span>
+          <span id="timer-status-text" class="timer-detail text-[11px] font-medium text-slate-400 whitespace-nowrap">20 min • ₹40</span>
+        </div>
+      </div>
+
+      <div id="timer-controls" class="timer-detail flex items-center gap-1.5 pl-2 border-l border-slate-800">
+        <!-- Ad Playing Toggle (manual safety backup in case an ad doesn't emit a cross-origin event) -->
+        <button
+          id="ad-mode-btn"
+          type="button"
+          title="Ad Playing (Pause AFK)"
+          aria-label="Mark Ad Playing"
+          class="px-2 py-1.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/30 border border-amber-500/35 text-amber-300 text-[11px] font-semibold transition-colors cursor-pointer whitespace-nowrap"
+        >
+          Ad
+        </button>
+
+        <!-- Fullscreen Toggle -->
+        <button
+          id="fullscreen-toggle-btn"
+          type="button"
+          title="Toggle Fullscreen"
+          aria-label="Toggle Fullscreen"
+          class="p-2 rounded-xl bg-slate-800/80 hover:bg-slate-700 text-slate-200 transition-colors cursor-pointer"
+        >
+          <svg id="fs-enter-icon" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/>
+          </svg>
+          <svg id="fs-exit-icon" class="w-4 h-4 hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M8 3v3a2 2 0 0 1-2 2H3m18 0h-3a2 2 0 0 1-2-2V3m0 18v-3a2 2 0 0 1 2-2h3M3 16h3a2 2 0 0 1 2 2v3"/>
+          </svg>
+        </button>
+
+        <!-- End Session -->
+        <button
+          id="end-session-btn"
+          type="button"
+          class="px-3 py-2 rounded-xl bg-rose-500/20 hover:bg-rose-500/35 border border-rose-500/30 text-rose-200 text-xs font-semibold transition-colors cursor-pointer"
+        >
+          End
+        </button>
+      </div>
+
+      <!-- Collapse Toggle -->
+      <button
+        id="collapse-pill-btn"
+        type="button"
+        title="Minimize / Expand Timer Bar"
+        aria-label="Minimize or Expand Timer Bar"
+        class="p-2 rounded-xl hover:bg-slate-800 text-slate-400 hover:text-white transition-colors cursor-pointer"
+      >
+        <svg id="collapse-icon" class="w-4 h-4 transition-transform duration-200" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <polyline points="15 18 9 12 15 6"></polyline>
+        </svg>
+      </button>
+    </div>
+
+    <!-- Clean Alert Overlay (AFK / Tab Switch / Offline / Wrong Game / Fraud Check) -->
+    <div
+      id="guard-overlay"
+      class="hidden fixed inset-0 bg-slate-950/90 backdrop-blur-md flex items-center justify-center p-6"
+    >
+      <div class="w-full max-w-sm rounded-3xl bg-slate-900 border border-slate-800 p-8 text-center shadow-2xl">
+        <div id="guard-icon-wrap" class="w-14 h-14 mx-auto mb-5 rounded-2xl bg-amber-500/15 border border-amber-500/30 flex items-center justify-center text-amber-400">
+          <svg class="w-7 h-7" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path>
+            <line x1="12" y1="9" x2="12" y2="13"></line>
+            <line x1="12" y1="17" x2="12.01" y2="17"></line>
+          </svg>
+        </div>
+
+        <h3 id="guard-title" class="text-xl font-bold text-white tracking-tight">
+          You Are Afk
+        </h3>
+        <p id="guard-message" class="mt-2 text-sm text-slate-400">
+          Please Play it
+        </p>
+
+        <p id="guard-strike-text" class="hidden mt-4 text-xs font-mono text-amber-300/90"></p>
+
+        <button
+          id="guard-resume-btn"
+          type="button"
+          class="mt-6 w-full py-3.5 px-5 rounded-xl font-bold text-sm text-slate-950 bg-cyan-400 hover:bg-cyan-300 transition-colors cursor-pointer"
+        >
+          Resume Playing
+        </button>
+
+        <button
+          id="guard-reload-btn"
+          type="button"
+          class="hidden mt-3 w-full py-3 px-5 rounded-xl font-semibold text-xs text-slate-300 bg-slate-800 hover:bg-slate-700 transition-colors cursor-pointer"
+        >
+          Reload Game
+        </button>
+      </div>
+    </div>
+  </section>
+
+  <!-- =========================================================
+       4. SESSION COMPLETED / CLAIM REWARD OVERLAY
+       ========================================================= -->
+  <section id="expired-screen" class="screen screen-hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/95 backdrop-blur-md overflow-y-auto">
+    <div class="w-full max-w-md rounded-3xl bg-slate-900 border border-slate-800 p-8 text-center shadow-2xl my-auto">
+      <div class="w-16 h-16 mx-auto mb-5 rounded-2xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-400">
+        <svg class="w-8 h-8" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path>
+          <polyline points="22 4 12 14.01 9 11.01"></polyline>
+        </svg>
+      </div>
+
+      <h3 id="expired-title" class="text-2xl font-extrabold text-white tracking-tight">
+        Task Completed
+      </h3>
+      <p id="expired-subtitle" class="mt-2 text-sm text-slate-400">
+        Your session is complete. Claim your reward below.
+      </p>
+
+      <!-- Verification Summary -->
+      <div class="mt-6 p-4 rounded-2xl bg-slate-950/80 border border-slate-800 text-left space-y-2.5 text-xs font-mono">
+        <div class="flex justify-between gap-2">
+          <span class="text-slate-500">Session ID</span>
+          <span id="summary-session-id" class="text-cyan-400 font-bold">—</span>
+        </div>
+        <div class="flex justify-between gap-2">
+          <span class="text-slate-500">Play Time</span>
+          <span id="summary-play-time" class="text-white font-bold">—</span>
+        </div>
+        <div class="flex justify-between gap-2">
+          <span class="text-slate-500">Time In Code</span>
+          <span id="summary-time-code" class="text-amber-300 font-bold">—</span>
+        </div>
+        <div class="flex justify-between gap-2">
+          <span class="text-slate-500">Integrity</span>
+          <span id="summary-integrity" class="text-emerald-400 font-bold">Verified</span>
+        </div>
+        <div class="flex justify-between gap-2">
+          <span class="text-slate-500">Device ID</span>
+          <span id="summary-device-id" class="text-indigo-300 font-bold truncate">—</span>
+        </div>
+      </div>
+
+      <!-- Claim Reward Button (Opens Gmail) -->
+      <button
+        id="claim-reward-btn"
+        type="button"
+        class="hidden mt-6 w-full py-3.5 px-6 rounded-2xl font-bold text-sm tracking-wide text-slate-950 bg-gradient-to-r from-emerald-400 to-cyan-400 hover:from-emerald-300 hover:to-cyan-300 transition-all shadow-lg shadow-emerald-500/20 cursor-pointer flex items-center justify-center gap-2"
+      >
+        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="2" y="4" width="20" height="16" rx="2"></rect>
+          <path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"></path>
+        </svg>
+        Claim Reward
+      </button>
+
+      <button
+        id="new-session-btn"
+        type="button"
+        class="mt-3 w-full py-3 px-6 rounded-2xl font-semibold text-sm tracking-wide text-slate-300 bg-slate-800 hover:bg-slate-700 transition-all cursor-pointer"
+      >
+        Start New Session
+      </button>
+    </div>
+  </section>
+
+  <!-- Inline Application Script -->
+  <script>
+    (function () {
+      'use strict';
+
+      // --- Constants ---
+      const GAME_URL = 'https://playgama.com/sandbox/game/qobcd2dgaeqaeg';
+      const LOADER_DURATION_MS = 2000;
+      const WARNING_THRESHOLD_SEC = 120; // Last 2 minutes
+      const AFK_LIMIT_MS = 15000; // 15 seconds inactivity
+      const MAX_AFK_STRIKES = 5; // More than 5 AFK triggers resets timer
+      const AD_GRACE_MAX_MS = 90000; // Auto-clear ad state after 90s max safety
+      const REWARD_EMAIL = 'techstudy61@gmail.com';
+      const STORAGE_KEY_SESSION = 'arcade_session_v6';
+      const STORAGE_KEY_DEVICE = 'arcade_device_id_v1';
+
+      // --- DOM Elements ---
+      const loaderScreen = document.getElementById('loader-screen');
+      const planScreen = document.getElementById('plan-screen');
+      const gameScreen = document.getElementById('game-screen');
+      const expiredScreen = document.getElementById('expired-screen');
+
+      const planCards = Array.from(document.querySelectorAll('.plan-card'));
+      const startBtn = document.getElementById('start-btn');
+      const startBtnText = document.getElementById('start-btn-text');
+
+      const gameIframe = document.getElementById('game-iframe');
+      const timerPill = document.getElementById('timer-pill');
+      const timerStatusDot = document.getElementById('timer-status-dot');
+      const timerDisplay = document.getElementById('timer-display');
+      const timerStatusText = document.getElementById('timer-status-text');
+      const timerControls = document.getElementById('timer-controls');
+      const adModeBtn = document.getElementById('ad-mode-btn');
+
+      const fullscreenToggleBtn = document.getElementById('fullscreen-toggle-btn');
+      const fsEnterIcon = document.getElementById('fs-enter-icon');
+      const fsExitIcon = document.getElementById('fs-exit-icon');
+      const endSessionBtn = document.getElementById('end-session-btn');
+      const collapsePillBtn = document.getElementById('collapse-pill-btn');
+      const collapseIcon = document.getElementById('collapse-icon');
+
+      const guardOverlay = document.getElementById('guard-overlay');
+      const guardTitle = document.getElementById('guard-title');
+      const guardMessage = document.getElementById('guard-message');
+      const guardStrikeText = document.getElementById('guard-strike-text');
+      const guardResumeBtn = document.getElementById('guard-resume-btn');
+      const guardReloadBtn = document.getElementById('guard-reload-btn');
+
+      const expiredTitle = document.getElementById('expired-title');
+      const expiredSubtitle = document.getElementById('expired-subtitle');
+      const summarySessionId = document.getElementById('summary-session-id');
+      const summaryPlayTime = document.getElementById('summary-play-time');
+      const summaryTimeCode = document.getElementById('summary-time-code');
+      const summaryIntegrity = document.getElementById('summary-integrity');
+      const summaryDeviceId = document.getElementById('summary-device-id');
+      const claimRewardBtn = document.getElementById('claim-reward-btn');
+      const newSessionBtn = document.getElementById('new-session-btn');
+
+      // --- App State ---
+      let deviceId = getOrCreateDeviceId();
+      let selectedPlan = null;
+      let sessionState = null;
+      let timerInterval = null;
+      let lastActivityTs = Date.now();
+      let lastTickWallMs = Date.now();
+      let pauseReason = null; // 'offline' | 'tab' | 'afk' | 'afk_reset' | 'wrong_game' | 'tamper' | null
+      let isPillCollapsed = false;
+
+      // --- Ad Detection State ---
+      let isAdPlaying = false;
+      let adStartedAt = 0;
+
+      // --- Tamper / Anti-Fraud Hash ---
+      function computeIntegritySig(s) {
+        const raw = `${s.sessionId}|${s.deviceId}|${s.minutes}|${s.playedSeconds}|${s.remainingSeconds}|${s.afkCount || 0}|${s.adCount || 0}|ARCADE_GUARD_V6`;
+        let h1 = 0xdeadbeef ^ raw.length;
+        let h2 = 0x41c6ce57 ^ raw.length;
+        for (let i = 0; i < raw.length; i++) {
+          const ch = raw.charCodeAt(i);
+          h1 = Math.imul(h1 ^ ch, 2654435761);
+          h2 = Math.imul(h2 ^ ch, 1597334677);
+        }
+        h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+        h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+        return ((h2 >>> 0).toString(16).padStart(8, '0') + (h1 >>> 0).toString(16).padStart(8, '0')).toUpperCase();
+      }
+
+      // --- ID & Storage Helpers ---
+      function generateRandomHex(len) {
+        const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+        let out = '';
+        for (let i = 0; i < len; i++) {
+          out += chars.charAt(Math.floor(Math.random() * chars.length));
+        }
+        return out;
+      }
+
+      function getOrCreateDeviceId() {
+        let id = localStorage.getItem(STORAGE_KEY_DEVICE);
+        if (!id) {
+          id = 'DEV-' + generateRandomHex(8);
+          localStorage.setItem(STORAGE_KEY_DEVICE, id);
+        }
+        return id;
+      }
+
+      function generateSessionId() {
+        return 'SES-' + Date.now().toString(36).toUpperCase() + '-' + generateRandomHex(4);
+      }
+
+      function generateTimeInCode(s) {
+        const tsCode = Math.floor(Date.now() / 1000).toString(36).toUpperCase();
+        const durCode = String(s.playedSeconds).padStart(4, '0');
+        const sigShort = computeIntegritySig(s).slice(0, 6);
+        return `TC-${tsCode}-${durCode}-${sigShort}`;
+      }
+
+      function saveSession() {
+        if (!sessionState) return;
+        sessionState.sig = computeIntegritySig(sessionState);
+        localStorage.setItem(STORAGE_KEY_SESSION, JSON.stringify(sessionState));
+      }
+
+      function loadSession() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY_SESSION);
+          if (!raw) return null;
+          const parsed = JSON.parse(raw);
+          // Anti-fraud: verify integrity signature matches stored data
+          const expectedSig = computeIntegritySig(parsed);
+          if (parsed.sig && parsed.sig !== expectedSig) {
+            parsed.tampered = true;
+          }
+          return parsed;
+        } catch {
+          return null;
+        }
+      }
+
+      function clearSession() {
+        sessionState = null;
+        localStorage.removeItem(STORAGE_KEY_SESSION);
+      }
+
+      // --- Screen Visibility Helper ---
+      function showScreen(target) {
+        [loaderScreen, planScreen, gameScreen, expiredScreen].forEach((el) => {
+          if (el === target) {
+            el.classList.remove('screen-hidden');
+            el.classList.add('screen-visible');
+          } else {
+            el.classList.remove('screen-visible');
+            el.classList.add('screen-hidden');
+          }
+        });
+      }
+
+      function formatTime(totalSeconds) {
+        const safe = Math.max(0, Math.floor(totalSeconds));
+        const mins = Math.floor(safe / 60);
+        const secs = safe % 60;
+        return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+      }
+
+      // --- Fullscreen Helpers ---
+      async function enterFullscreen() {
+        try {
+          const target = gameScreen;
+          if (!document.fullscreenElement && target.requestFullscreen) {
+            await target.requestFullscreen();
+          } else if (!document.webkitFullscreenElement && target.webkitRequestFullscreen) {
+            await target.webkitRequestFullscreen();
+          }
+        } catch (err) {
+          console.warn('Fullscreen unavailable:', err);
+        }
+      }
+
+      async function exitFullscreen() {
+        try {
+          if (document.fullscreenElement && document.exitFullscreen) {
+            await document.exitFullscreen();
+          } else if (document.webkitFullscreenElement && document.webkitExitFullscreen) {
+            await document.webkitExitFullscreen();
+          }
+        } catch (err) {
+          console.warn('Exit fullscreen failed:', err);
+        }
+      }
+
+      function updateFullscreenIcons() {
+        const inFs = Boolean(document.fullscreenElement || document.webkitFullscreenElement);
+        fsEnterIcon.classList.toggle('hidden', inFs);
+        fsExitIcon.classList.toggle('hidden', !inFs);
+      }
+
+      // --- Strict URL Check ---
+      function isExactGameUrl() {
+        const attrSrc = gameIframe.getAttribute('src') || '';
+        const propSrc = gameIframe.src || '';
+        return attrSrc === GAME_URL && propSrc === GAME_URL;
+      }
+
+      // --- Ad State Controller ---
+      function setAdPlaying(active) {
+        isAdPlaying = Boolean(active);
+        if (isAdPlaying) {
+          adStartedAt = Date.now();
+          lastActivityTs = Date.now(); // Reset AFK clock so ad never flags AFK
+          if (sessionState && !sessionState.completed) {
+            sessionState.adCount = (sessionState.adCount || 0) + 1;
+            saveSession();
+          }
+          if (pauseReason === 'afk') {
+            updateGuardState(null);
+          }
+          adModeBtn.classList.add('bg-amber-500/40', 'border-amber-400', 'text-amber-100');
+          adModeBtn.textContent = 'Ad On';
+        } else {
+          adStartedAt = 0;
+          lastActivityTs = Date.now(); // Give fresh AFK window after ad finishes
+          adModeBtn.classList.remove('bg-amber-500/40', 'border-amber-400', 'text-amber-100');
+          adModeBtn.textContent = 'Ad';
+        }
+        renderTimer();
+      }
+
+      // --- Guard Overlay Controller ---
+      function updateGuardState(reason) {
+        if (!sessionState || sessionState.completed) {
+          guardOverlay.classList.add('hidden');
+          pauseReason = null;
+          return;
+        }
+
+        // Never flag AFK while an ad is playing
+        if (reason === 'afk' && isAdPlaying) {
+          return;
+        }
+
+        if (reason === 'afk' && pauseReason !== 'afk' && pauseReason !== 'afk_reset') {
+          sessionState.afkCount = (sessionState.afkCount || 0) + 1;
+          if (sessionState.afkCount > MAX_AFK_STRIKES) {
+            sessionState.remainingSeconds = sessionState.minutes * 60;
+            sessionState.playedSeconds = 0;
+            sessionState.afkCount = 0;
+            saveSession();
+            reason = 'afk_reset';
+          } else {
+            saveSession();
+          }
+        }
+
+        pauseReason = reason;
+
+        if (reason === 'offline') {
+          guardTitle.textContent = 'No Internet';
+          guardMessage.textContent = 'Please turn on your internet to continue.';
+          guardStrikeText.classList.add('hidden');
+          guardResumeBtn.classList.add('hidden');
+          guardReloadBtn.classList.add('hidden');
+          guardOverlay.classList.remove('hidden');
+        } else if (reason === 'wrong_game') {
+          guardTitle.textContent = 'Game Changed';
+          guardMessage.textContent = 'You left the required game. Time counting has stopped.';
+          guardStrikeText.classList.add('hidden');
+          guardResumeBtn.classList.add('hidden');
+          guardReloadBtn.classList.remove('hidden');
+          guardOverlay.classList.remove('hidden');
+        } else if (reason === 'tamper') {
+          guardTitle.textContent = 'Session Integrity Alert';
+          guardMessage.textContent = 'Time or storage manipulation detected. Session reset.';
+          guardStrikeText.textContent = 'Anti-fraud protection triggered';
+          guardStrikeText.classList.remove('hidden');
+          guardResumeBtn.classList.remove('hidden');
+          guardReloadBtn.classList.add('hidden');
+          guardOverlay.classList.remove('hidden');
+        } else if (reason === 'tab') {
+          guardTitle.textContent = 'Game Paused';
+          guardMessage.textContent = 'Please stay on this game to count time.';
+          guardStrikeText.classList.add('hidden');
+          guardResumeBtn.classList.remove('hidden');
+          guardReloadBtn.classList.add('hidden');
+          guardOverlay.classList.remove('hidden');
+        } else if (reason === 'afk_reset') {
+          guardTitle.textContent = 'Timer Reset';
+          guardMessage.textContent = 'You Are Afk Please Play it';
+          guardStrikeText.textContent = 'AFK limit exceeded (5/5) • Timer reset to ' + formatTime(sessionState.minutes * 60);
+          guardStrikeText.classList.remove('hidden');
+          guardResumeBtn.classList.remove('hidden');
+          guardReloadBtn.classList.add('hidden');
+          guardOverlay.classList.remove('hidden');
+        } else if (reason === 'afk') {
+          guardTitle.textContent = 'You Are Afk';
+          guardMessage.textContent = 'Please Play it';
+          guardStrikeText.textContent = `Warning ${sessionState.afkCount}/${MAX_AFK_STRIKES}`;
+          guardStrikeText.classList.remove('hidden');
+          guardResumeBtn.classList.remove('hidden');
+          guardReloadBtn.classList.add('hidden');
+          guardOverlay.classList.remove('hidden');
+        } else {
+          guardStrikeText.classList.add('hidden');
+          guardReloadBtn.classList.add('hidden');
+          guardOverlay.classList.add('hidden');
+        }
+
+        renderTimer();
+      }
+
+      function registerActivity() {
+        lastActivityTs = Date.now();
+        if (pauseReason === 'afk' && navigator.onLine && !document.hidden && isExactGameUrl()) {
+          updateGuardState(null);
+        }
+      }
+
+      // --- MutationObserver: Immediately catch if iframe src attribute is changed ---
+      const srcObserver = new MutationObserver(() => {
+        if (!sessionState || sessionState.completed) return;
+        if (gameScreen.classList.contains('screen-visible') && !isExactGameUrl()) {
+          updateGuardState('wrong_game');
+        }
+      });
+      srcObserver.observe(gameIframe, { attributes: true, attributeFilter: ['src'] });
+
+      // --- Playgama Bridge / Ad / Visibility postMessage Listener ---
+      window.addEventListener('message', (event) => {
+        const data = event.data;
+        if (!data) return;
+
+        // Parse string or object safely
+        let str = '';
+        try {
+          str = typeof data === 'string' ? data.toLowerCase() : JSON.stringify(data).toLowerCase();
+        } catch {
+          return;
+        }
+
+        // Detect Playgama interstitial / rewarded ad start & end signals
+        if (
+          str.includes('interstitial_state') && (str.includes('"opened"') || str.includes('"loading"')) ||
+          str.includes('rewarded_state') && (str.includes('"opened"') || str.includes('"loading"')) ||
+          str.includes('ad_started') ||
+          str.includes('ad_show')
+        ) {
+          setAdPlaying(true);
+          return;
+        }
+
+        if (
+          str.includes('interstitial_state') && (str.includes('"closed"') || str.includes('"failed"')) ||
+          str.includes('rewarded_state') && (str.includes('"closed"') || str.includes('"failed"') || str.includes('"rewarded"')) ||
+          str.includes('ad_ended') ||
+          str.includes('ad_closed')
+        ) {
+          setAdPlaying(false);
+          return;
+        }
+
+        // Game visibility signals from Bridge
+        if (str.includes('visibility_state') && str.includes('hidden')) {
+          if (!isAdPlaying) updateGuardState('tab');
+        } else if (str.includes('visibility_state') && str.includes('visible')) {
+          lastActivityTs = Date.now();
+          if (pauseReason === 'tab' && !document.hidden) updateGuardState(null);
+        }
+      });
+
+      // --- Iframe load verification ---
+      gameIframe.addEventListener('load', () => {
+        if (!sessionState || sessionState.completed) return;
+        if (gameIframe.getAttribute('src') === 'about:blank') return;
+
+        if (!isExactGameUrl()) {
+          updateGuardState('wrong_game');
+          return;
+        }
+        lastActivityTs = Date.now();
+      });
+
+      // --- Back / Quit / Focus Protection ---
+      window.addEventListener('popstate', () => {
+        if (!sessionState || sessionState.completed) return;
+        updateGuardState('wrong_game');
+      });
+
+      window.addEventListener('pagehide', () => {
+        if (!sessionState || sessionState.completed) return;
+        saveSession();
+      });
+
+      window.addEventListener('blur', () => {
+        if (!sessionState || sessionState.completed) return;
+        setTimeout(() => {
+          // If focus moved to an ad overlay / same iframe, do not pause or penalize
+          if (document.activeElement === gameIframe && isExactGameUrl()) {
+            lastActivityTs = Date.now();
+            return;
+          }
+          if (document.hidden && !isAdPlaying) {
+            updateGuardState('tab');
+          }
+        }, 80);
+      });
+
+      // --- Plan Selection (Locked once session starts) ---
+      function selectPlan(card) {
+        if (sessionState && !sessionState.completed) return;
+
+        const minutes = Number(card.dataset.minutes);
+        const price = Number(card.dataset.price);
+        const label = card.dataset.label;
+        const isExtended = minutes === 30;
+
+        selectedPlan = { minutes, price, label };
+
+        planCards.forEach((c) => {
+          const isSelected = c === card;
+          const dot = c.querySelector('.radio-dot');
+          const inner = c.querySelector('.radio-inner');
+
+          c.setAttribute('aria-checked', String(isSelected));
+
+          if (isSelected) {
+            c.classList.remove('border-slate-800/90', 'bg-slate-900/70');
+            if (isExtended) {
+              c.classList.add('border-indigo-400', 'bg-indigo-950/35', 'shadow-[0_0_28px_rgba(99,102,241,0.2)]');
+              c.classList.remove('border-cyan-400', 'bg-cyan-950/35');
+              dot.classList.remove('border-slate-600', 'border-cyan-400');
+              dot.classList.add('border-indigo-400');
+            } else {
+              c.classList.add('border-cyan-400', 'bg-cyan-950/35', 'shadow-[0_0_28px_rgba(34,211,238,0.2)]');
+              c.classList.remove('border-indigo-400', 'bg-indigo-950/35');
+              dot.classList.remove('border-slate-600', 'border-indigo-400');
+              dot.classList.add('border-cyan-400');
+            }
+            inner.classList.remove('scale-0');
+            inner.classList.add('scale-100');
+          } else {
+            c.classList.remove(
+              'border-cyan-400',
+              'border-indigo-400',
+              'bg-cyan-950/35',
+              'bg-indigo-950/35',
+              'shadow-[0_0_28px_rgba(34,211,238,0.2)]',
+              'shadow-[0_0_28px_rgba(99,102,241,0.2)]'
+            );
+            c.classList.add('border-slate-800/90', 'bg-slate-900/70');
+            dot.classList.remove('border-cyan-400', 'border-indigo-400');
+            dot.classList.add('border-slate-600');
+            inner.classList.remove('scale-100');
+            inner.classList.add('scale-0');
+          }
+        });
+
+        startBtn.disabled = false;
+        startBtn.classList.remove('bg-slate-900', 'text-slate-500', 'cursor-not-allowed', 'border-slate-800');
+        startBtn.classList.add(
+          'bg-gradient-to-r',
+          'from-cyan-400',
+          'to-indigo-400',
+          'hover:from-cyan-300',
+          'hover:to-indigo-300',
+          'text-slate-950',
+          'cursor-pointer',
+          'shadow-[0_10px_28px_rgba(34,211,238,0.25)]',
+          'border-transparent'
+        );
+        startBtnText.textContent = `Start Game (${label})`;
+      }
+
+      // --- Render Timer Pill ---
+      function renderTimer() {
+        if (!sessionState) return;
+        timerDisplay.textContent = formatTime(sessionState.remainingSeconds);
+
+        if (isAdPlaying && !pauseReason) {
+          timerPill.classList.remove('timer-paused', 'timer-warning');
+          timerPill.classList.add('timer-ad');
+          timerStatusDot.className = 'w-2.5 h-2.5 rounded-full bg-amber-400 animate-pulse shrink-0';
+          timerStatusText.textContent = 'Ad Playing • Safe';
+          timerStatusText.className = 'timer-detail text-[11px] font-semibold text-amber-200 whitespace-nowrap';
+        } else if (pauseReason) {
+          timerPill.classList.remove('timer-ad', 'timer-warning');
+          timerPill.classList.add('timer-paused');
+          timerStatusDot.className = 'w-2.5 h-2.5 rounded-full bg-rose-400 shrink-0';
+          timerStatusText.textContent =
+            pauseReason === 'offline' ? 'Offline' :
+            pauseReason === 'wrong_game' ? 'Game Changed' :
+            pauseReason === 'tamper' ? 'Reset' :
+            pauseReason === 'tab' ? 'Paused' :
+            pauseReason === 'afk_reset' ? 'Reset' :
+            'AFK';
+          timerStatusText.className = 'timer-detail text-[11px] font-semibold text-rose-300 whitespace-nowrap';
+        } else if (sessionState.remainingSeconds <= WARNING_THRESHOLD_SEC && sessionState.remainingSeconds > 0) {
+          timerPill.classList.remove('timer-paused', 'timer-ad');
+          timerPill.classList.add('timer-warning');
+          timerStatusDot.className = 'w-2.5 h-2.5 rounded-full bg-red-400 animate-ping shrink-0';
+          timerStatusText.textContent = sessionState.label;
+          timerStatusText.className = 'timer-detail text-[11px] font-medium text-amber-200 whitespace-nowrap';
+        } else {
+          timerPill.classList.remove('timer-paused', 'timer-ad', 'timer-warning');
+          timerStatusDot.className = 'w-2.5 h-2.5 rounded-full bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.8)] shrink-0';
+          timerStatusText.textContent = sessionState.label;
+          timerStatusText.className = 'timer-detail text-[11px] font-medium text-slate-400 whitespace-nowrap';
+        }
+      }
+
+      // --- Start or Resume Session (Auto-starts countdown immediately on Start Game!) ---
+      function launchSessionLoop() {
+        if (!sessionState) return;
+
+        isAdPlaying = false;
+        showScreen(gameScreen);
+        gameIframe.setAttribute('src', GAME_URL);
+        lastActivityTs = Date.now();
+        lastTickWallMs = Date.now();
+        enterFullscreen();
+
+        try {
+          history.pushState({ activeGame: true }, '', window.location.href);
+        } catch {}
+
+        if (sessionState.tampered) {
+          sessionState.tampered = false;
+          sessionState.remainingSeconds = sessionState.minutes * 60;
+          sessionState.playedSeconds = 0;
+          sessionState.afkCount = 0;
+          saveSession();
+          updateGuardState('tamper');
+        } else if (!navigator.onLine) {
+          updateGuardState('offline');
+        } else {
+          updateGuardState(null);
+        }
+
+        clearInterval(timerInterval);
+        timerInterval = setInterval(() => {
+          if (!sessionState || sessionState.completed) return;
+
+          const now = Date.now();
+          const wallDelta = now - lastTickWallMs;
+          lastTickWallMs = now;
+
+          // Anti-fraud: detect system clock forward-skip / speed-hack (>5s jump in a 1s tick)
+          if (wallDelta > 10000 && !document.hidden && !isAdPlaying) {
+            sessionState.remainingSeconds = sessionState.minutes * 60;
+            sessionState.playedSeconds = 0;
+            sessionState.afkCount = 0;
+            saveSession();
+            updateGuardState('tamper');
+            return;
+          }
+
+          // Auto-clear ad mode safety cap (90 seconds) so ad button can't be abused
+          if (isAdPlaying && now - adStartedAt > AD_GRACE_MAX_MS) {
+            setAdPlaying(false);
+          }
+
+          // 1. Internet must remain ON
+          if (!navigator.onLine) {
+            updateGuardState('offline');
+            return;
+          }
+
+          // 2. Game URL must match exactly
+          if (!isExactGameUrl()) {
+            updateGuardState('wrong_game');
+            return;
+          }
+
+          // 3. Tab must stay visible
+          if (document.hidden) {
+            updateGuardState('tab');
+            return;
+          }
+
+          // 4. AFK check (skipped while ad is playing)
+          if (!isAdPlaying && document.activeElement !== gameIframe && now - lastActivityTs > AFK_LIMIT_MS) {
+            updateGuardState('afk');
+            return;
+          }
+
+          if (pauseReason) return;
+
+          // Do not burn gameplay reward timer during ads? Here we keep counting ONLY non-AFK active time;
+          // if you want ads to also not trigger AFK, countdown continues safely while ads play.
+          sessionState.remainingSeconds -= 1;
+          sessionState.playedSeconds += 1;
+          saveSession();
+          renderTimer();
+
+          if (sessionState.remainingSeconds <= 0) {
+            finishSession(true);
+          }
+        }, 1000);
+      }
+
+      function startNewSession() {
+        if (!selectedPlan) return;
+
+        sessionState = {
+          sessionId: generateSessionId(),
+          deviceId: deviceId,
+          minutes: selectedPlan.minutes,
+          price: selectedPlan.price,
+          label: selectedPlan.label,
+          remainingSeconds: selectedPlan.minutes * 60,
+          playedSeconds: 0,
+          afkCount: 0,
+          adCount: 0,
+          startedAt: Date.now(),
+          completed: false,
+          timeInCode: null,
+          tampered: false,
+        };
+        saveSession();
+        launchSessionLoop();
+      }
+
+      // --- Complete or End Early ---
+      function finishSession(isCompleted) {
+        clearInterval(timerInterval);
+        timerInterval = null;
+        isAdPlaying = false;
+        gameIframe.setAttribute('src', 'about:blank');
+        exitFullscreen();
+        guardOverlay.classList.add('hidden');
+        timerPill.classList.remove('timer-warning', 'timer-paused', 'timer-ad');
+
+        if (!sessionState) return;
+
+        const minRequired = sessionState.minutes * 60;
+        const verified = isCompleted && sessionState.playedSeconds >= minRequired && !sessionState.tampered;
+
+        if (isCompleted) {
+          sessionState.completed = true;
+          sessionState.remainingSeconds = 0;
+          if (!sessionState.timeInCode) {
+            sessionState.timeInCode = generateTimeInCode(sessionState);
+          }
+          saveSession();
+
+          expiredTitle.textContent = verified ? 'Task Completed' : 'Verification Failed';
+          expiredSubtitle.textContent = verified
+            ? 'Your session is complete. Claim your reward below.'
+            : 'Play time did not match the required session duration.';
+          summaryIntegrity.textContent = verified ? 'Verified' : 'Flagged';
+          summaryIntegrity.className = verified ? 'text-emerald-400 font-bold' : 'text-rose-400 font-bold';
+          claimRewardBtn.classList.toggle('hidden', !verified);
+        } else {
+          expiredTitle.textContent = 'Session Ended';
+          expiredSubtitle.textContent = 'Ended early before time completed.';
+          summaryIntegrity.textContent = 'Incomplete';
+          summaryIntegrity.className = 'text-amber-400 font-bold';
+          claimRewardBtn.classList.add('hidden');
+          clearSession();
+        }
+
+        const activeData = sessionState || {
+          sessionId: 'ENDED-EARLY',
+          playedSeconds: 0,
+          minutes: 0,
+          timeInCode: 'N/A',
+          deviceId: deviceId,
+        };
+
+        summarySessionId.textContent = activeData.sessionId;
+        summaryPlayTime.textContent = `${formatTime(activeData.playedSeconds)} (${activeData.minutes} min plan)`;
+        summaryTimeCode.textContent = activeData.timeInCode || 'N/A';
+        summaryDeviceId.textContent = activeData.deviceId;
+
+        showScreen(expiredScreen);
+      }
+
+      // --- Open Gmail with Pre-filled Reward Request ---
+      function openClaimGmail() {
+        const data = sessionState || loadSession();
+        if (!data) return;
+
+        const subject = `Reward Claim Request - ${data.sessionId}`;
+        const body = [
+          'Dear Moderation team,',
+          '',
+          'I have completed My Task Please Review It And Give my Reward within 48Hours.',
+          '',
+          `Session ID: ${data.sessionId}`,
+          `Play Time: ${formatTime(data.playedSeconds)} (${data.minutes} Minutes Plan)`,
+          `Time In Code: ${data.timeInCode}`,
+          `Device ID: ${data.deviceId}`,
+        ].join('\n');
+
+        const mailtoUrl =
+          `mailto:${encodeURIComponent(REWARD_EMAIL)}` +
+          `?subject=${encodeURIComponent(subject)}` +
+          `&body=${encodeURIComponent(body)}`;
+
+        window.location.href = mailtoUrl;
+      }
+
+      function returnToPlanSelection() {
+        clearSession();
+        selectedPlan = null;
+        planCards.forEach((c) => {
+          c.setAttribute('aria-checked', 'false');
+          c.classList.remove(
+            'border-cyan-400',
+            'border-indigo-400',
+            'bg-cyan-950/35',
+            'bg-indigo-950/35',
+            'shadow-[0_0_28px_rgba(34,211,238,0.2)]',
+            'shadow-[0_0_28px_rgba(99,102,241,0.2)]'
+          );
+          c.classList.add('border-slate-800/90', 'bg-slate-900/70');
+          c.querySelector('.radio-dot').classList.remove('border-cyan-400', 'border-indigo-400');
+          c.querySelector('.radio-dot').classList.add('border-slate-600');
+          c.querySelector('.radio-inner').classList.remove('scale-100');
+          c.querySelector('.radio-inner').classList.add('scale-0');
+        });
+
+        startBtn.disabled = true;
+        startBtn.classList.add('bg-slate-900', 'text-slate-500', 'cursor-not-allowed', 'border-slate-800');
+        startBtn.classList.remove(
+          'bg-gradient-to-r',
+          'from-cyan-400',
+          'to-indigo-400',
+          'hover:from-cyan-300',
+          'hover:to-indigo-300',
+          'text-slate-950',
+          'cursor-pointer',
+          'shadow-[0_10px_28px_rgba(34,211,238,0.25)]',
+          'border-transparent'
+        );
+        startBtnText.textContent = 'Start Game';
+
+        showScreen(planScreen);
+      }
+
+      // --- Activity & Protection Listeners ---
+      ['mousemove', 'mousedown', 'touchstart', 'touchmove', 'keydown', 'scroll', 'click'].forEach((evt) => {
+        window.addEventListener(evt, registerActivity, { passive: true });
+      });
+
+      document.addEventListener('visibilitychange', () => {
+        if (!sessionState || sessionState.completed) return;
+        if (document.hidden) {
+          if (!isAdPlaying) updateGuardState('tab');
+        } else {
+          lastActivityTs = Date.now();
+          lastTickWallMs = Date.now();
+        }
+      });
+
+      window.addEventListener('offline', () => {
+        if (!sessionState || sessionState.completed) return;
+        updateGuardState('offline');
+      });
+
+      window.addEventListener('online', () => {
+        if (!sessionState || sessionState.completed) return;
+        if (pauseReason === 'offline') {
+          updateGuardState(document.hidden ? 'tab' : null);
+        }
+      });
+
+      guardResumeBtn.addEventListener('click', () => {
+        lastActivityTs = Date.now();
+        lastTickWallMs = Date.now();
+        if (navigator.onLine && !document.hidden && isExactGameUrl()) {
+          updateGuardState(null);
+          try {
+            gameIframe.focus();
+          } catch {}
+        }
+      });
+
+      guardReloadBtn.addEventListener('click', () => {
+        gameIframe.setAttribute('src', GAME_URL);
+        lastActivityTs = Date.now();
+        lastTickWallMs = Date.now();
+        updateGuardState(null);
+      });
+
+      // --- Standard UI Listeners ---
+      adModeBtn.addEventListener('click', () => setAdPlaying(!isAdPlaying));
+      planCards.forEach((card) => card.addEventListener('click', () => selectPlan(card)));
+      startBtn.addEventListener('click', startNewSession);
+      fullscreenToggleBtn.addEventListener('click', () => {
+        document.fullscreenElement || document.webkitFullscreenElement ? exitFullscreen() : enterFullscreen();
+      });
+      document.addEventListener('fullscreenchange', updateFullscreenIcons);
+      document.addEventListener('webkitfullscreenchange', updateFullscreenIcons);
+      endSessionBtn.addEventListener('click', () => finishSession(false));
+      collapsePillBtn.addEventListener('click', () => {
+        isPillCollapsed = !isPillCollapsed;
+        timerControls.classList.toggle('hidden', isPillCollapsed);
+        timerStatusText.classList.toggle('hidden', isPillCollapsed);
+        collapseIcon.classList.toggle('rotate-180', isPillCollapsed);
+      });
+      claimRewardBtn.addEventListener('click', openClaimGmail);
+      newSessionBtn.addEventListener('click', returnToPlanSelection);
+
+      // --- Boot Sequence ---
+      window.addEventListener('load', () => {
+        setTimeout(() => {
+          const saved = loadSession();
+          if (saved && saved.completed) {
+            sessionState = saved;
+            finishSession(true);
+          } else if (saved && saved.remainingSeconds > 0) {
+            sessionState = saved;
+            launchSessionLoop();
+          } else {
+            showScreen(planScreen);
+          }
+        }, LOADER_DURATION_MS);
+      });
+    })();
+  </script>
+</body>
+</html>
