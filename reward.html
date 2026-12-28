@@ -435,7 +435,7 @@
       const GAME_URL = 'https://playgama.com/sandbox/game/2lbfznrpq2sksl';
       const LOADER_DURATION_MS = 2000;
       const WARNING_THRESHOLD_SEC = 120; // Last 2 minutes
-      const AFK_LIMIT_MS = 15000; // 15 seconds inactivity
+      const AFK_LIMIT_MS = 30000; // 30 seconds inactivity
       const MAX_AFK_STRIKES = 5; // More than 5 AFK triggers resets timer
       const REWARD_EMAIL = 'techstudy61@gmail.com';
       const STORAGE_KEY_SESSION = 'arcade_session_v5';
@@ -913,7 +913,7 @@
             return;
           }
 
-          // 15-second AFK check (only pauses if user hasn't interacted with launcher OR iframe)
+          // 30-second AFK check (only pauses if user hasn't interacted with launcher OR iframe)
           if (document.activeElement !== gameIframe && Date.now() - lastActivityTs > AFK_LIMIT_MS) {
             updateGuardState('afk');
             return;
