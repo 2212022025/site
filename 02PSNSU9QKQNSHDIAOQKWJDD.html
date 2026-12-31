@@ -1,0 +1,395 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Privacy error</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      background-color: #f7f7f7;
+      color: #202124;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      font-size: 16px;
+      line-height: 1.5;
+      min-height: 100vh;
+      display: flex;
+      justify-content: center;
+      align-items: flex-start;
+      padding: 12vh 24px 40px;
+      overflow-x: hidden;
+    }
+
+    .interstitial-wrapper {
+      width: 100%;
+      max-width: 780px;
+      position: relative;
+      z-index: 2;
+    }
+
+    .icon-container {
+      margin-bottom: 36px;
+    }
+
+    .icon-container svg {
+      width: 82px;
+      height: 72px;
+      display: block;
+    }
+
+    h1 {
+      color: #111111;
+      font-size: 32px;
+      font-weight: 700;
+      line-height: 1.25;
+      margin-bottom: 18px;
+      letter-spacing: -0.3px;
+    }
+
+    p {
+      color: #202124;
+      font-size: 18px;
+      line-height: 1.5;
+      margin-bottom: 22px;
+    }
+
+    p strong {
+      font-weight: 700;
+      color: #000000;
+      word-break: break-all;
+    }
+
+    .error-code {
+      color: #5f6368;
+      font-size: 14px;
+      text-transform: uppercase;
+      margin-bottom: 58px;
+      letter-spacing: 0.3px;
+    }
+
+    .nav-wrapper {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 16px;
+      width: 100%;
+    }
+
+    button {
+      font-family: inherit;
+      font-size: 16px;
+      font-weight: 500;
+      padding: 10px 26px;
+      border-radius: 3px;
+      cursor: pointer;
+      transition: background-color 0.15s ease, box-shadow 0.15s ease, transform 0.1s ease;
+    }
+
+    button:active {
+      transform: scale(0.98);
+    }
+
+    .secondary-button {
+      background-color: #f7f7f7;
+      color: #202124;
+      border: 1px solid #d0d0d0;
+    }
+
+    .secondary-button:hover {
+      background-color: #eeeeee;
+      border-color: #bdbdbd;
+    }
+
+    .primary-button {
+      background-color: #1a67c7;
+      color: #ffffff;
+      border: 1px solid #1a67c7;
+      font-weight: 600;
+    }
+
+    .primary-button:hover {
+      background-color: #1558ac;
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
+    }
+
+    /* Confetti Canvas */
+    #confetti-canvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 9999;
+    }
+
+    /* Happy New Year Reveal */
+    .new-year-overlay {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: radial-gradient(circle at center, #1e1b4b 0%, #09090b 100%);
+      z-index: 1000;
+      justify-content: center;
+      align-items: center;
+      flex-direction: column;
+      text-align: center;
+      padding: 24px;
+      animation: fadeIn 0.5s ease forwards;
+    }
+
+    .new-year-overlay.visible {
+      display: flex;
+    }
+
+    .new-year-badge {
+      font-size: 14px;
+      letter-spacing: 3px;
+      text-transform: uppercase;
+      color: #facc15;
+      margin-bottom: 12px;
+      font-weight: 600;
+    }
+
+    .new-year-title {
+      font-size: clamp(40px, 9vw, 76px);
+      font-weight: 800;
+      line-height: 1.1;
+      background: linear-gradient(90deg, #fde047, #fb7185, #38bdf8, #fde047);
+      background-size: 200% auto;
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+      animation: shine 3s linear infinite, popIn 0.7s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards;
+      margin-bottom: 16px;
+    }
+
+    .new-year-subtitle {
+      font-size: clamp(16px, 4vw, 22px);
+      color: #e2e8f0;
+      max-width: 500px;
+      margin-bottom: 32px;
+    }
+
+    .ny-actions {
+      display: flex;
+      gap: 12px;
+      flex-wrap: wrap;
+      justify-content: center;
+    }
+
+    .ny-btn {
+      padding: 12px 26px;
+      border-radius: 999px;
+      border: none;
+      font-size: 15px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .ny-btn-celebrate {
+      background: linear-gradient(135deg, #f59e0b, #ef4444);
+      color: #ffffff;
+    }
+
+    .ny-btn-back {
+      background: rgba(255, 255, 255, 0.14);
+      color: #ffffff;
+      border: 1px solid rgba(255, 255, 255, 0.28);
+    }
+
+    @keyframes fadeIn {
+      from { opacity: 0; }
+      to { opacity: 1; }
+    }
+
+    @keyframes popIn {
+      0% { transform: scale(0.6); opacity: 0; }
+      100% { transform: scale(1); opacity: 1; }
+    }
+
+    @keyframes shine {
+      to { background-position: 200% center; }
+    }
+
+    /* Portrait / Mobile responsive layout */
+    @media (max-width: 600px) {
+      body {
+        padding: 10vh 22px 32px;
+      }
+
+      .icon-container {
+        margin-bottom: 28px;
+      }
+
+      .icon-container svg {
+        width: 72px;
+        height: 64px;
+      }
+
+      h1 {
+        font-size: 26px;
+        margin-bottom: 14px;
+      }
+
+      p {
+        font-size: 16px;
+        margin-bottom: 18px;
+      }
+
+      .error-code {
+        font-size: 13px;
+        margin-bottom: 42px;
+      }
+
+      .nav-wrapper {
+        flex-direction: row;
+        justify-content: space-between;
+      }
+
+      button {
+        font-size: 15px;
+        padding: 10px 20px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <canvas id="confetti-canvas"></canvas>
+
+  <main class="interstitial-wrapper" id="warning-page">
+    <!-- Red Warning Triangle Icon -->
+    <div class="icon-container">
+      <svg viewBox="0 0 82 72" fill="none" xmlns="http://www.w3.org/2000/svg" aria-label="Warning icon">
+        <path d="M41 2L3 69H79L41 2Z" fill="#b31b1b" />
+        <rect x="38" y="24" width="6" height="25" fill="#ffffff" />
+        <rect x="38" y="54" width="6" height="6" fill="#ffffff" />
+      </svg>
+    </div>
+
+    <h1>Your connection isn't private</h1>
+
+    <p>
+      Attackers might be trying to steal your information from
+      <strong>https://2212022025.github.io/site/02PSNSU9QKQNSHDIAOQKWJDD.html</strong> (for example, passwords, messages, or credit cards).
+    </p>
+
+    <div class="error-code">NET::ERR_CERT_INVALID</div>
+
+    <div class="nav-wrapper">
+      <button type="button" class="secondary-button" id="advanced-btn" onclick="showNewYear()">
+        Advanced
+      </button>
+      <button type="button" class="primary-button" id="refresh-btn" onclick="refreshPage()">
+        Refresh
+      </button>
+    </div>
+  </main>
+
+  <!-- Happy New Year Surprise Screen -->
+  <section class="new-year-overlay" id="new-year-screen" aria-live="polite">
+    <div class="new-year-badge">Surprise!</div>
+    <h2 class="new-year-title">Happy New Year! 🎉</h2>
+    <p class="new-year-subtitle">
+      Wishing you a wonderful year ahead filled with happiness, success, and great moments.
+    </p>
+    <div class="ny-actions">
+      <button type="button" class="ny-btn ny-btn-celebrate" onclick="launchConfettiBurst()">
+        More Confetti
+      </button>
+      <button type="button" class="ny-btn ny-btn-back" onclick="refreshPage()">
+        Back
+      </button>
+    </div>
+  </section>
+
+  <script>
+    const canvas = document.getElementById("confetti-canvas");
+    const ctx = canvas.getContext("2d");
+    let confettiPieces = [];
+    let animationId = null;
+
+    const colors = [
+      "#fde047", "#f59e0b", "#ef4444", "#fb7185",
+      "#38bdf8", "#34d399", "#a78bfa", "#ffffff"
+    ];
+
+    function resizeCanvas() {
+      canvas.width = window.innerWidth;
+      canvas.height = window.innerHeight;
+    }
+
+    window.addEventListener("resize", resizeCanvas);
+    resizeCanvas();
+
+    function createConfetti(count = 140) {
+      for (let i = 0; i < count; i++) {
+        confettiPieces.push({
+          x: Math.random() * canvas.width,
+          y: -20 - Math.random() * canvas.height * 0.4,
+          w: 6 + Math.random() * 8,
+          h: 8 + Math.random() * 10,
+          color: colors[Math.floor(Math.random() * colors.length)],
+          vx: (Math.random() - 0.5) * 4,
+          vy: 2.5 + Math.random() * 4.5,
+          angle: Math.random() * 360,
+          spin: (Math.random() - 0.5) * 10,
+          tilt: Math.random() * Math.PI * 2,
+          tiltSpeed: 0.05 + Math.random() * 0.08
+        });
+      }
+    }
+
+    function updateConfetti() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+      for (let i = confettiPieces.length - 1; i >= 0; i--) {
+        const p = confettiPieces[i];
+        p.x += p.vx + Math.sin(p.tilt) * 0.8;
+        p.y += p.vy;
+        p.angle += p.spin;
+        p.tilt += p.tiltSpeed;
+
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        ctx.rotate((p.angle * Math.PI) / 180);
+        ctx.fillStyle = p.color;
+        ctx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h * Math.abs(Math.cos(p.tilt)));
+        ctx.restore();
+
+        if (p.y > canvas.height + 30) {
+          confettiPieces.splice(i, 1);
+        }
+      }
+
+      if (confettiPieces.length > 0) {
+        animationId = requestAnimationFrame(updateConfetti);
+      } else {
+        animationId = null;
+      }
+    }
+
+    function launchConfettiBurst() {
+      createConfetti(160);
+      if (!animationId) {
+        updateConfetti();
+      }
+    }
+
+    function showNewYear() {
+      document.getElementById("new-year-screen").classList.add("visible");
+      launchConfettiBurst();
+      setTimeout(launchConfettiBurst, 500);
+      setTimeout(launchConfettiBurst, 1100);
+    }
+
+    function refreshPage() {
+      window.location.reload();
+    }
+  </script>
+</body>
+</html>
